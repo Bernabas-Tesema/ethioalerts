@@ -1,0 +1,5 @@
+# Local override: use cached postgres image when PostGIS Hub pull is unavailable.
+# Coordinates are Float in Prisma; PostGIS can be enabled later.
+services:
+  postgres:
+    image: postgres:16-alpine

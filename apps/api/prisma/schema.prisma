@@ -1,0 +1,470 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CITIZEN
+  VERIFIED_REPORTER
+  EMERGENCY_RESPONDER
+  HOSPITAL
+  NGO
+  GOVERNMENT_AUTHORITY
+  REGIONAL_ADMINISTRATOR
+  SUPER_ADMINISTRATOR
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+  PENDING_VERIFICATION
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+}
+
+enum AlertCategory {
+  WAR
+  ARMED_CONFLICT
+  TERRORISM
+  FLOOD
+  FIRE
+  LANDSLIDE
+  EARTHQUAKE
+  DISEASE_OUTBREAK
+  FAMINE
+  FOOD_DISTRIBUTION
+  ROAD_ACCIDENT
+  DANGEROUS_ROAD
+  ROAD_CLOSURE
+  CURFEW
+  PUBLIC_SAFETY_WARNING
+  MISSING_PERSON
+  WEATHER_ALERT
+  WATER_SHORTAGE
+  OTHER
+}
+
+enum AlertSeverity {
+  INFORMATION
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum AlertStatus {
+  DRAFT
+  PENDING_VERIFICATION
+  VERIFIED
+  PUBLISHED
+  EXPIRED
+  ARCHIVED
+}
+
+enum AlertTargetType {
+  NATIONAL
+  REGIONAL
+  ZONAL
+  WOREDA
+  KEBELE
+  RADIUS
+  POLYGON
+}
+
+enum Language {
+  EN
+  AM
+  OM
+  TI
+  SO
+}
+
+enum ReportStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  VERIFIED
+  REJECTED
+  ESCALATED
+}
+
+enum NotificationChannel {
+  PUSH
+  IN_APP
+  SMS
+  EMAIL
+}
+
+enum NotificationPriority {
+  NORMAL
+  HIGH
+  CRITICAL
+}
+
+enum SosStatus {
+  ACTIVE
+  CANCELLED
+  RESOLVED
+}
+
+enum ResourceType {
+  HOSPITAL
+  CLINIC
+  POLICE
+  FIRE_STATION
+  SHELTER
+  FOOD_CENTER
+  WATER_POINT
+  PHARMACY
+  SAFE_ZONE
+}
+
+enum BloodRequestStatus {
+  OPEN
+  FULFILLED
+  CANCELLED
+  EXPIRED
+}
+
+enum MediaKind {
+  PHOTO
+  VIDEO
+}
+
+model User {
+  id                 String             @id @default(uuid()) @db.Uuid
+  email              String?            @unique
+  phone              String?            @unique
+  passwordHash       String?            @map("password_hash")
+  fullName           String             @map("full_name")
+  profilePhotoUrl    String?            @map("profile_photo_url")
+  region             String
+  zone               String?
+  woreda             String?
+  kebele             String?
+  language           Language           @default(EN)
+  roles              Role[]             @default([CITIZEN])
+  accountStatus      AccountStatus      @default(PENDING_VERIFICATION) @map("account_status")
+  verificationStatus VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  nationalIdHash     String?            @map("national_id_hash")
+  googleId           String?            @unique @map("google_id")
+  fcmTokens          String[]           @default([]) @map("fcm_tokens")
+  lastKnownLat       Float?             @map("last_known_lat")
+  lastKnownLng       Float?             @map("last_known_lng")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  sessions              UserSession[]
+  contacts              EmergencyContact[]
+  alertsCreated         Alert[]            @relation("alert_creator")
+  alertsVerified        Alert[]            @relation("alert_verifier")
+  targets               AlertTarget[]
+  reports               Report[]
+  notifications         Notification[]
+  sosEvents             SosEvent[]
+  checkIns              SafeCheckIn[]
+  bloodRequests         BloodRequest[]     @relation("hospital_requests")
+  missingReports        MissingPerson[]
+  trustedReporter       TrustedReporter[]  @relation("trusted_user")
+  verificationActions   TrustedReporter[]  @relation("trusted_verifier")
+  verificationLogs      VerificationLog[]
+  auditLogs             AuditLog[]
+  posts                 CommunityPost[]
+
+  @@index([region, zone, woreda])
+  @@map("users")
+}
+
+model UserSession {
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  refreshTokenHash String    @map("refresh_token_hash")
+  userAgent        String?   @map("user_agent")
+  ip               String?
+  expiresAt        DateTime  @map("expires_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("user_sessions")
+}
+
+model EmergencyContact {
+  id           String   @id @default(uuid()) @db.Uuid
+  userId       String   @map("user_id") @db.Uuid
+  name         String
+  phone        String
+  relationship String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("emergency_contacts")
+}
+
+model OtpChallenge {
+  id          String    @id @default(uuid()) @db.Uuid
+  destination String
+  codeHash    String    @map("code_hash")
+  purpose     String
+  expiresAt   DateTime  @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([destination, purpose])
+  @@map("otp_challenges")
+}
+
+model Alert {
+  id                String          @id @default(uuid()) @db.Uuid
+  title             String
+  body              String
+  category          AlertCategory
+  severity          AlertSeverity
+  status            AlertStatus     @default(DRAFT)
+  sourceOrg         String?         @map("source_org")
+  createdById       String          @map("created_by_id") @db.Uuid
+  verifiedById      String?         @map("verified_by_id") @db.Uuid
+  publishedAt       DateTime?       @map("published_at")
+  expiresAt         DateTime?       @map("expires_at")
+  targetType        AlertTargetType @map("target_type")
+  region            String?
+  zone              String?
+  woreda            String?
+  kebele            String?
+  centerLat         Float?          @map("center_lat")
+  centerLng         Float?          @map("center_lng")
+  radiusKm          Float?          @map("radius_km")
+  polygonGeoJson    Json?           @map("polygon_geo_json")
+  verificationBadge String?         @map("verification_badge")
+  isNational        Boolean         @default(false) @map("is_national")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+
+  createdBy     User           @relation("alert_creator", fields: [createdById], references: [id])
+  verifiedBy    User?          @relation("alert_verifier", fields: [verifiedById], references: [id])
+  targets       AlertTarget[]
+  notifications Notification[]
+  reports       Report[]
+
+  @@index([status, category, severity])
+  @@index([region, zone, woreda])
+  @@map("alerts")
+}
+
+model AlertTarget {
+  id          String    @id @default(uuid()) @db.Uuid
+  alertId     String    @map("alert_id") @db.Uuid
+  userId      String?   @map("user_id") @db.Uuid
+  region      String?
+  deliveredAt DateTime? @map("delivered_at")
+  alert       Alert     @relation(fields: [alertId], references: [id], onDelete: Cascade)
+  user        User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([alertId, userId])
+  @@map("alert_targets")
+}
+
+model Report {
+  id              String        @id @default(uuid()) @db.Uuid
+  anonymous       Boolean       @default(false)
+  description     String
+  category        AlertCategory
+  severity        AlertSeverity
+  status          ReportStatus  @default(SUBMITTED)
+  lat             Float
+  lng             Float
+  reporterId      String?       @map("reporter_id") @db.Uuid
+  verifiedAlertId String?       @map("verified_alert_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at")
+
+  reporter      User?         @relation(fields: [reporterId], references: [id])
+  verifiedAlert Alert?        @relation(fields: [verifiedAlertId], references: [id])
+  media         ReportMedia[]
+
+  @@index([status, category])
+  @@map("reports")
+}
+
+model ReportMedia {
+  id       String    @id @default(uuid()) @db.Uuid
+  reportId String    @map("report_id") @db.Uuid
+  url      String
+  mimeType String    @map("mime_type")
+  kind     MediaKind
+  report   Report    @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@map("report_media")
+}
+
+model Notification {
+  id           String               @id @default(uuid()) @db.Uuid
+  userId       String               @map("user_id") @db.Uuid
+  title        String
+  body         String
+  data         Json?
+  channel      NotificationChannel  @default(IN_APP)
+  priority     NotificationPriority @default(NORMAL)
+  readAt       DateTime?            @map("read_at")
+  sentAt       DateTime?            @map("sent_at")
+  scheduledFor DateTime?            @map("scheduled_for")
+  expiresAt    DateTime?            @map("expires_at")
+  alertId      String?              @map("alert_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at")
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  alert Alert? @relation(fields: [alertId], references: [id])
+
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+model SosEvent {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  lat        Float
+  lng        Float
+  status     SosStatus @default(ACTIVE)
+  message    String?
+  cancelledAt DateTime? @map("cancelled_at")
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id])
+
+  @@index([status, createdAt])
+  @@map("sos_events")
+}
+
+model SafeCheckIn {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @map("user_id") @db.Uuid
+  lat              Float?
+  lng              Float?
+  message          String?
+  notifiedContacts Boolean  @default(false) @map("notified_contacts")
+  createdAt        DateTime @default(now()) @map("created_at")
+  user             User     @relation(fields: [userId], references: [id])
+
+  @@map("safe_check_ins")
+}
+
+model EmergencyResource {
+  id        String       @id @default(uuid()) @db.Uuid
+  type      ResourceType
+  name      String
+  phone     String?
+  region    String
+  zone      String?
+  woreda    String?
+  lat       Float
+  lng       Float
+  isActive  Boolean      @default(true) @map("is_active")
+  metadata  Json?
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+
+  @@index([type, region])
+  @@map("emergency_resources")
+}
+
+model BloodRequest {
+  id             String             @id @default(uuid()) @db.Uuid
+  hospitalUserId String             @map("hospital_user_id") @db.Uuid
+  bloodType      String             @map("blood_type")
+  unitsNeeded    Int                @map("units_needed")
+  urgency        AlertSeverity
+  status         BloodRequestStatus @default(OPEN)
+  lat            Float
+  lng            Float
+  expiresAt      DateTime           @map("expires_at")
+  notes          String?
+  createdAt      DateTime           @default(now()) @map("created_at")
+  hospitalUser   User               @relation("hospital_requests", fields: [hospitalUserId], references: [id])
+
+  @@map("blood_requests")
+}
+
+model MissingPerson {
+  id             String   @id @default(uuid()) @db.Uuid
+  fullName       String   @map("full_name")
+  age            Int?
+  gender         String?
+  description    String?
+  lastSeenRegion String?  @map("last_seen_region")
+  lastSeenLat    Float?   @map("last_seen_lat")
+  lastSeenLng    Float?   @map("last_seen_lng")
+  photoUrl       String?  @map("photo_url")
+  status         String   @default("OPEN")
+  reportedById   String   @map("reported_by_id") @db.Uuid
+  verified       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+  reportedBy     User     @relation(fields: [reportedById], references: [id])
+
+  @@map("missing_persons")
+}
+
+model TrustedReporter {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @unique @map("user_id") @db.Uuid
+  organizationName String   @map("organization_name")
+  organizationType String   @map("organization_type")
+  verifiedAt       DateTime @default(now()) @map("verified_at")
+  verifiedById     String?  @map("verified_by_id") @db.Uuid
+  user             User     @relation("trusted_user", fields: [userId], references: [id])
+  verifiedBy       User?    @relation("trusted_verifier", fields: [verifiedById], references: [id])
+
+  @@map("trusted_reporters")
+}
+
+model VerificationLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  action     String
+  actorId    String   @map("actor_id") @db.Uuid
+  notes      String?
+  method     String?
+  createdAt  DateTime @default(now()) @map("created_at")
+  actor      User     @relation(fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@map("verification_logs")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  resource   String
+  resourceId String?  @map("resource_id")
+  ip         String?
+  meta       Json?
+  createdAt  DateTime @default(now()) @map("created_at")
+  actor      User?    @relation(fields: [actorId], references: [id])
+
+  @@map("audit_logs")
+}
+
+model CommunityPost {
+  id        String   @id @default(uuid()) @db.Uuid
+  authorId  String   @map("author_id") @db.Uuid
+  title     String
+  body      String
+  status    String   @default("PENDING")
+  moderated Boolean  @default(false)
+  region    String?
+  createdAt DateTime @default(now()) @map("created_at")
+  author    User     @relation(fields: [authorId], references: [id])
+
+  @@map("community_posts")
+}

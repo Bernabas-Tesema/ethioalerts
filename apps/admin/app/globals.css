@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --canvas: #f1f5f5;
+  --panel: #ffffff;
+  --ink: #102a2e;
+  --muted: #667b80;
+  --line: #d7e1e2;
+  --teal: #0d6b6d;
+  --teal-dark: #073d43;
+  --teal-soft: #e1f1f0;
+  --danger: #c33c32;
+  --warning: #e59a23;
+  --success: #27825b;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-family: var(--font-source), sans-serif; }
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+
+@layer components {
+  .panel { @apply rounded-lg border border-[#d7e1e2] bg-white shadow-sm; }
+  .input { @apply w-full rounded-md border border-[#c9d8da] bg-white px-3 py-2 text-sm outline-none transition focus:border-[#0d6b6d] focus:ring-2 focus:ring-[#b8dddd]; }
+  .btn { @apply inline-flex items-center justify-center rounded-md px-3 py-2 text-sm font-semibold transition; }
+  .btn-primary { @apply bg-[#0d6b6d] text-white hover:bg-[#09585a]; }
+  .btn-secondary { @apply border border-[#c9d8da] bg-white text-[#16434a] hover:bg-[#eef5f5]; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[0.14em] text-[#0d6b6d]; }
+}
